@@ -1,0 +1,11 @@
+.board { color: #191b31; background: #fff; font: 21px Arial, sans-serif; padding: 0 0 2px }
+.board header { display:flex; gap:8px; align-items:center; padding: 0 0 18px }
+.board header strong { margin-right:auto; font-size:21px; letter-spacing:-.5px }
+.board button { border-radius:24px; border:1px solid #dddfe9; color:#42435b; font:600 19px Arial; padding:9px 26px; background:white }
+.board button:disabled { color:white; border-color:#191b31; background:#191b31 }
+.board article { position:relative; height:170px; overflow:hidden; border-radius:15px; background:#f3f4fa }
+.board svg { position:absolute; inset:0; width:100%; height:100% }
+.board article section { position:relative; background:linear-gradient(90deg,#ffffffda, #ffffff96 25%, transparent 68%); height:100%; padding:22px 28px }
+.board small { font-size:15px; font-weight:bold; letter-spacing:2px }
+.board h2 { margin:5px 0; font-size:54px; line-height:1.1; letter-spacing:-2px }
+.board p { margin:0; padding-top:70px; text-align:center; color:#515572; font-weight:500 }

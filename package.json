@@ -1,0 +1,34 @@
+{
+  "name": "interleave-tsx",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "interleave": "./src/cli.ts"
+  },
+  "scripts": {
+    "demo": "node src/demo.ts --workers=1",
+    "check": "node src/cli.ts --workers=1",
+    "test": "node --test --test-concurrency=1 tests/*.test.ts",
+    "types": "node --v8-pool-size=1 node_modules/typescript/bin/tsc --noEmit",
+    "explore": "node src/cli.ts --workers=1 --awaits --stable",
+    "dual": "node src/cli.ts --workers=1 --engine dual --awaits --stable"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "happy-dom": "21.0.4",
+    "playwright-core": "1.59.1",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "tla": "0.0.22",
+    "typescript": "6.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3"
+  }
+}

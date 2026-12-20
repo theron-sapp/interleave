@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Interleave · React model checker</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="brand" viewBox="0 0 36 36">
+    <rect width="36" height="36" rx="10" fill="#6748e9"/>
+    <g fill="none" stroke="white" stroke-width="3" stroke-linecap="round">
+      <path d="M8 11c10 0 10 14 20 14"/><path d="M8 25c4 0 6-2 7-4M21 15c2-3 4-4 7-4"/>
+    </g>
+  </symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></symbol>
+  <symbol id="swap" viewBox="0 0 24 24"><path d="M3 8h17l-4-4m5 12H4l4 4"/></symbol>
+  <symbol id="prev" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l13-8Z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
+</svg>
+<nav><div class="wrap navline">
+  <div class="logo"><svg width="33" height="33"><use href="#brand"/></svg>Interleave</div>
+  <span class="tagline">React model checker</span>
+  <div class="tools">
+    <button id="model"><svg><use href="#code"/></svg>TLA+ model</button>
+    <button id="downloadTrace" aria-label="Download trace JSON"><svg><use href="#download"/></svg><span>Trace JSON</span></button>
+  </div>
+</div></nav>
+<main class="wrap">
+  <header class="hero">
+    <div><div class="heading"><h1 id="title"></h1><span class="badge" id="verdict"></span></div>
+      <p id="subject"></p>
+    </div>
+    <div id="numbers"></div>
+  </header>
+  <section id="notice" hidden></section>
+  <section id="awaitInfo" hidden>
+    <div class="row"><div><h2 id="awaitCount"></h2><p id="confirmation"></p></div>
+      <button id="openSites">Inspect awaits</button></div>
+  </section>
+  <div class="layout">
+    <div class="left">
+      <section class="player">
+        <div class="row">
+          <h2>Event trace</h2>
+          <span id="step"></span>
+          <button id="swapOrder"><svg><use href="#swap"/></svg><span id="swapLabel">Swap replies</span></button>
+        </div>
+        <div class="rail"><div id="timeline"></div></div>
+        <div id="sourceLine" hidden></div>
+        <div class="row transport">
+          <button id="playTrace"></button>
+          <button id="back" title="Previous step (←)" aria-label="Previous step"><svg><use href="#prev"/></svg></button>
+          <button id="forward" title="Next step (→)" aria-label="Next step"><svg class="flip"><use href="#prev"/></svg></button>
+          <span id="event" aria-live="polite"></span>
+        </div>
+      </section>
+      <div class="row sectionTitle"><h2>React snapshots</h2><span id="snapshotHint"></span></div>
+      <div id="screens"></div>
+      <section class="card rule">
+        <div class="row"><h2>Invariants</h2><span class="sub" id="phase"></span></div>
+        <div id="checks"></div>
+        <div id="alternate" class="empty" hidden></div>
+      </section>
+    </div>
+    <aside>
+      <section class="card map">
+        <div class="row"><h2>State space</h2><select id="scope" aria-label="Explore subject"></select></div>
+        <div id="tree"></div>
+        <div class="row legend"><span>Visited</span><span>Trace</span><span>Failed</span></div>
+        <div class="row browse">
+          <select id="node" aria-label="Jump to history"></select>
+          <button id="failure">Next failure <svg class="flip"><use href="#prev"/></svg></button>
+        </div>
+      </section>
+      <section class="card">
+        <div class="row"><h2>Next events</h2><span id="nPending" class="sub"></span></div>
+        <div id="choices"></div>
+      </section>
+    </aside>
+  </div>
+  <footer id="foot"></footer>
+</main>
+<dialog id="sites">
+  <div class="row"><h2>Await coverage</h2><button id="closeSites">Close</button></div>
+  <p>Pick a reached location to inspect its first interruption or resume. Input can arrive while the promise is pending or after the scheduler holds its result.</p>
+  <div id="siteList"></div>
+</dialog>
+<dialog id="spec">
+  <div class="row"><h2>Recorded TLA+ model</h2><button id="close">Close</button></div>
+  <p id="modelInfo"></p>
+  <pre id="codeText"></pre>
+</dialog>
+<script type="application/json" id="data">/*DATA*/</script>
+<script>/*APP*/</script>
+</body>
+</html>
