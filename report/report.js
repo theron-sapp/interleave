@@ -5,7 +5,9 @@ const esc = v => String(v).replaceAll("&", "&amp;").replaceAll("<", "&lt;").repl
   .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 const key = actions => JSON.stringify(actions.map(a => a.key));
 const fails = n => Object.values(n.checks).includes(false);
-const result = run => run.replayCheck?.status === "stress-only" ? "Stress only" :
+const result = run => run.options.engine === "vm" ?
+  ({failed:"VM finding", passed:"VM pass in bounds", inconclusive:"VM inconclusive"})[run.verdict] :
+  run.replayCheck?.status === "stress-only" ? "Stress only" :
   ({failed: "Violation found", passed: "Passed in bounds", inconclusive: "Inconclusive"})[run.verdict];
 const statusClass = run => ({failed: "bad", passed: "good", inconclusive: "warn"})[run.verdict];
 const describe = a => !a ? "Mount" : a.kind === "resume" ? "Resume · " + a.label : a.kind === "reply" ? "Reply · " + a.label + " #" + a.job :
@@ -39,7 +41,9 @@ function selectRun(index) {
       '<div><b class="' + (i === 2 && n ? "alert" : "") + '">' + n + "</b>" + label + "</div>").join("");
   const notes = [];
   const info = run.discovery;
-  if (info?.engine === "vm") {
+  if (run.options.engine === "vm") {
+    notes.push("VM only · " + info.compiler + " · " + info.searchMs + " ms. No browser ran. Results are unconfirmed.");
+  } else if (info?.engine === "vm") {
     notes.push("Dual engine · " + info.compiler + " · " + info.searchMs + " ms discovery · " +
       info.confirmMs + " ms Chromium confirmation. Only the selected failure was independently replayed.");
   }
@@ -69,7 +73,8 @@ function drawSites() {
   el("awaitCount").textContent = reached.length + " of " + run.awaits.length + " await sites reached · " +
     reached.filter(s => s.resumed).length + " resumed · " + reached.filter(s => s.interrupted).length + " interrupted by input";
   el("confirmation").textContent = run.replayCheck?.reason ??
-    "Stress mode can insert events between microtasks. Confirm failures without injected pauses.";
+    (run.options.engine === "vm" ? "VM simulation only. Recheck this case with a browser." :
+      "Stress mode can insert events between microtasks. Confirm failures without injected pauses.");
   const sorted = [...run.awaits].sort((a,b) => Number(b.reached)-Number(a.reached));
   el("siteList").replaceChildren(...sorted.map(site => {
     const entry = document.createElement("button");

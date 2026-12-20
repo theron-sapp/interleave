@@ -4,9 +4,16 @@ import { explore, violations } from "./explore.ts";
 import { timingRule } from "./stability.ts";
 import type { Options, Run } from "./model.ts";
 
-/** A simulated DOM can supply candidates. Only Chromium can certify a pass or confirm a failure. */
-export async function check(browser: BrowserSession, file: string, options: Options): Promise<Run> {
+/** VM-only verdicts describe the simulation. Dual runs require Chromium evidence. */
+export async function check(browser: BrowserSession | undefined, file: string, options: Options): Promise<Run> {
   const started = performance.now();
+  if (options.engine === "vm") {
+    const { fastEngine } = await import("./fast.ts");
+    const result = await explore(fastEngine, file, {...options, images: "none"});
+    result.discovery!.searchMs = Math.round(performance.now() - started);
+    return result;
+  }
+  if (!browser) throw new Error("A browser session is required for this engine.");
   let fallback: string | undefined;
   if (options.engine === "dual") {
     /** Stage the clean bundle during discovery. No component code runs there until replay. */

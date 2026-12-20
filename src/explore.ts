@@ -89,7 +89,8 @@ function byFewestPauses(nodes: Visit[]) {
   return nodes.toSorted((a, b) => a.path.length - b.path.length || pauses[a.id] - pauses[b.id]);
 }
 
-export async function explore(browser: SearchSession, file: string, options: Options): Promise<Run> {
+export async function explore(browser: SearchSession | { search(file: string, options: Options): Promise<Run> }, file: string, options: Options): Promise<Run> {
+  if ("search" in browser) return browser.search(file, options);
   const subject = await browser.subject(file, options);
   const nodes: Visit[] = [];
   const records: string[] = [];

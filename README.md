@@ -1,17 +1,41 @@
 # Interleave
 
-A bounded model checker for React TSX. Give it a component and a depth. It explores enabled actions with React, returns a shortest failing history and checks the result in Chromium. The HTML report lets you replay the history, change one event, inspect screenshots and compare a repair.
+A bounded model checker for React TSX. Give it a component and a depth. It explores enabled actions with React, returns a shortest failing history and can verify the result in Chromium. The HTML report lets you replay the history, change one event, inspect screenshots and compare a repair.
 
 Inspired by [TLA-ts](https://github.com/aidenybai/tla-ts). Interleave runs React itself and uses the pinned `tla` executable to check a finite TLA+ graph of what React did. The distinction matters when interpreting a green result.
 
-## Try the two races
+## Before you run it
 
-Use Node 22.18+ with native TypeScript stripping, npm and Chrome or matching Playwright Chromium. Start from a fresh clone, or skip the first two commands if you already have the repository. Run only trusted code.
+**Use only trusted code and synthetic data.** Interleave executes the component, imported modules and test harness. [What it does on your computer](SECURITY.md) covers every mode, process, file, network control and cleanup limit.
+
+| Mode | Browser behavior | Result |
+| --- | --- | --- |
+| `--doctor` | No browser, no component, no report | Read-only local setup information |
+| `--engine browser` (default) | Temporary, headless Chromium or Chrome | Browser search with per-step images |
+| `--engine dual` | Restricted Node discovery and a separate headless browser | Confirmation or a full browser search |
+| `--no-browser` or `--engine vm` | Restricted Node process only, even on failure | Unconfirmed model results without screenshots |
+
+Interleave never attaches to your existing browser. It requests Chromium sandboxing and stops if the browser cannot start. It does not install a browser automatically. Reports remain on disk in `runs/` or your chosen `--out` folder. They can contain sensitive values. Use `--images none` to skip image capture while retaining browser verification.
+
+## Start without a browser
+
+Use Node 22.18 or newer with native TypeScript stripping. You can inspect the setup before installing dependencies.
 
 ```sh
 git clone https://github.com/theron-sapp/interleave.git
 cd interleave
+node src/cli.ts --doctor
 npm ci --ignore-scripts --no-audit --no-fund
+npm run vm -- examples/TwoSearches.tsx --awaits --workers=1
+```
+
+This example intentionally exits **12**. It finds a stale fare in a simulated DOM. The CLI and HTML report mark VM-only results as unconfirmed. A clean run means only that the model's supplied checks held within its bounds. Recheck failures and layout-sensitive behavior with a browser when possible. Use `npm run doctor` to inspect the installed setup later.
+
+## Try the two races in Chromium
+
+With the dependencies installed and Chrome or the matching Playwright Chromium available, run the following command.
+
+```sh
 npm run demo -- --workers=1
 ```
 
@@ -42,7 +66,7 @@ During bundling, the TypeScript parser locates each explicit `await` in local TS
 
 Use **Inspect awaits** in the report to jump to an example at a file, line and column. `awaits.json` distinguishes sites found in bundled sources, reached at runtime, resumed, interrupted by input while pending, interrupted after settlement (`heldInput`), and observed rejecting. An interrupted site may still be waiting for its operand. A rejection can be handled successfully. Unused imports, tree-shaken code and paths outside the input model can appear as unreached. No reached sites, an entirely unresumed site or a blocked leaf with no available action count as missing coverage.
 
-On the shortest failure, Interleave drops resume steps and replays the external events twice against a clean bundle, including both orders of a timing pair. Check `replay-check.json` before treating a failure as an app bug.
+In browser-backed await searches, Interleave drops resume steps and replays the external events twice against a clean bundle, including both orders of a timing pair. Check `replay-check.json` before treating a failure as an app bug.
 
 | Replay | Meaning |
 | --- | --- |
@@ -63,9 +87,9 @@ Replace the first path with a saved trace for that component, and the second wit
 
 The default depth is 8 in await mode and 64 for a guided journey. Each resume costs one step. Adjust `--depth` and `--limit` as needed. `--await-root path/to/app` enables instrumentation only under that directory, which keeps harnesses outside the search. Dependencies in `node_modules` and Interleave's runtime are excluded. Top-level await, async disposal and work started at module initialization are outside the model. Promise callbacks without an explicit await run normally. For a component without custom rules, use `explore` to compare settled observations. A matching result cannot establish correctness of transient UI.
 
-## Dual engine · 0.3
+## Dual engine
 
-Try the same race with either discovery compiler. Use a trusted component. The first command needs only the dependencies installed by npm. The second also needs a local Bun executable.
+Try the same race with either discovery compiler. Use a trusted component. Both commands need Chromium or Chrome. The second also needs a local Bun executable.
 
 ```sh
 npm run dual -- examples/TwoSearches.tsx --workers=1
@@ -85,14 +109,14 @@ npm run check -- examples/TwoSearches.tsx --engine browser --awaits --workers=1
 ### How the engines cooperate
 
 1. **Compile.** The TypeScript parser locates suspension points. The chosen compiler bundles real React and application code into a program that yields a frame at each modeled step. The default compiler is esbuild. With `--compiler bun`, a local Bun child uses `Bun.build` to compile the discovery program. The orchestrator stays on Node.
-2. **Explore.** The fast engine compiles the program once with Node's V8 Script API. A new Happy DOM window and VM context own each live path. The scheduler consumes a suspended generator exactly once for a child. A sibling starts from mount and replays its own history. The engine keeps at most 12 live paths, favoring earlier queued parents. Eviction costs a replay. It never merges two histories because they display the same text. Breadth-first order, depth and prefix budgets still apply.
+2. **Explore.** A separate Node process with restricted permissions compiles the program once with the V8 Script API. A new Happy DOM window and VM context own each live path. The scheduler consumes a suspended generator exactly once for a child. A sibling starts from mount and replays its own history. The engine keeps at most 12 live paths, favoring earlier queued parents. Eviction costs a replay. It never merges two histories because they display the same text. Breadth-first order, depth and prefix budgets still apply.
 3. **Confirm.** While the VM searches, Interleave prepares a separate esbuild bundle of the original source in offline Chromium. It removes artificial resume actions and replays a shortest failing trace twice in fresh documents. A stability comparison needs both orders to match. A failed domain rule must fail again with the same watched state. Browser screenshots come from the confirmed endpoints. Other nodes show observations. Use `--images none` to skip PNG capture.
 4. **Fall back.** If discovery finds no violation, hits its prefix budget, misses a required goal, encounters a runtime error, fails to reproduce a candidate or leaves another failed rule unconfirmed, Chromium searches the selected scope. The report names the reason. A VM-only pass cannot certify a search. The original `--engine browser` mode keeps screenshots at each prefix by default.
 5. **Check the graph.** The TLA+ checker independently checks the recorded graph, including shortest failure length. The graph also includes discovery statistics, replay checks and the actual compiler used. A VM endpoint check does not establish browser equivalence of every intermediate state. Recheck important cases with a browser-only search and independent user interactions.
 
 The VM executes actual component logic and React hooks against a simulated DOM. It omits application stylesheets, layout and painting. React testing utilities, the action model, synthetic timers and service fixtures still apply in the independent browser replay. Use `model.controlName(element)` to derive a stable action label from DOM content when CSS affects text wrapping. Return undefined for ordinary controls. Keep predicates and watches independent of layout when possible. Use browser mode directly for geometry, styles and detailed visual playback.
 
-Only use dual mode on **trusted local code**. A Node VM with host objects is not a sandbox. The simulator disables external resource loading and blocks unmodeled requests, but its process can access the host. No production app or data is required. Happy DOM is an MIT-licensed npm dependency with no service cost. The optional Bun path was tested with Bun 1.3.13. Install it separately if needed. A requested but missing Bun executable is an error.
+Only use these modes on **trusted local code**. Node permissions and the VM cannot safely contain arbitrary untrusted programs. See the [security and privacy guide](SECURITY.md). No production app or data is required. Happy DOM is an MIT-licensed npm dependency with no service cost. The optional Bun path was tested with Bun 1.3.13. Install it separately if needed. A requested but missing Bun executable is an error.
 
 ## Check your own component
 
@@ -142,13 +166,13 @@ export const model: Model = {
 
 ## Reproduce and inspect
 
-Each run creates a unique directory under `runs/` or the directory passed to `--out`. The HTML contains embedded images and data. Each subject also gets `trace.json`, `graph.json`, `Interleave.tla`, `Interleave.cfg`, `legend.json` and `tla.log`. The graph records all visited prefixes. The trace stores action keys for the shortest failure, or one example when no failure was found. A timing pair includes both orders.
+Each run creates a unique directory under `runs/` or the directory passed to `--out`. The HTML contains the recorded state and any captured images. Each subject also gets `trace.json`, `graph.json`, `Interleave.tla`, `Interleave.cfg`, `legend.json` and `tla.log`. The graph records all visited prefixes. The trace stores action keys for the shortest failure, or one example when no failure was found. A timing pair includes both orders.
 
 ```sh
 npm run check -- examples/FarePicker.fixed.tsx --replay runs/check-XXXXXX/original/trace.json --workers=1
 ```
 
-Replace the example directory with the one printed by the demo. A replay checks only the recorded actions. Unavailable actions make it inconclusive. A full comparison explores each file independently, joins by action keys and reports unmatched histories. Keep the rule implementation and fixtures shared when comparing two versions. The tool cannot establish equivalence of arbitrary JS predicates.
+Replace the example directory with the one printed by the demo. VM-only traces can be rechecked by replaying them with a browser. A replay checks only the recorded actions. Unavailable actions make it inconclusive. A full comparison explores each file independently, joins by action keys and reports unmatched histories. Keep the rule implementation and fixtures shared when comparing two versions. The tool cannot establish equivalence of arbitrary JS predicates.
 
 | Exit | Meaning |
 | --- | --- |
@@ -172,4 +196,4 @@ node --v8-pool-size=1 node_modules/typescript/bin/tsc --noEmit
 node --test --test-concurrency=1 tests/*.test.ts
 ```
 
-The suite compares VM and browser graphs, checks browser fallback and exercises real React renders, swapped completions, timer races, input changes, effect cleanup, fetch outcomes, replay divergence, missing coverage, bounded search, mount failures, click errors and TLA+ agreement.
+The tests start headless Chromium and a temporary loopback listener for network checks. The suite compares VM and browser graphs, checks browser fallback and exercises real React renders, swapped completions, timer races, input changes, effect cleanup, fetch outcomes, replay divergence, missing coverage, bounded search, mount failures, click errors and TLA+ agreement.

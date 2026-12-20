@@ -1,120 +1,43 @@
-import { Script } from "node:vm";
-import { Window } from "happy-dom";
-import { bundle, within, type SearchSession } from "./browser.ts";
-import type { Discovery, Frame, Options } from "./model.ts";
+import { execFile } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { basename, resolve } from "node:path";
+import { bundle } from "./browser.ts";
 import { bunBundle } from "./bun.ts";
+import type { Options, Run } from "./model.ts";
 
-type Path = {
-  win: Window;
-  steps: AsyncGenerator<Frame, void, string>;
-  frames: Frame[];
-};
-
-/** React's test act and the scheduler need a task boundary outside the virtual timer queue. */
-class TaskChannel {
-  port1 = { onmessage: null as (() => void) | null, close() {} };
-  port2 = { postMessage: () => setImmediate(() => this.port1.onmessage?.()), close() {} };
-}
-
-function deny(): never {
-  throw new Error("External I/O is outside the fast model.");
-}
-
-/** Happy DOM omits blockification of inline items in flex and grid containers. */
-function blockifyItems(win: Window) {
-  const style = win.getComputedStyle.bind(win);
-  win.getComputedStyle = element => {
-    const computed = style(element);
-    const parent = element.parentElement;
-    if (!parent || !["", "inline", "inline-block"].includes(computed.display)) return computed;
-    if (!["flex", "inline-flex", "grid", "inline-grid"].includes(style(parent).display)) return computed;
-    if (computed.position === "absolute" || computed.position === "fixed") return computed;
-    return new Proxy(computed, {
-      get(target, key) {
-        if (key === "display") return "block";
-        const value = Reflect.get(target, key, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      }
-    });
-  };
-}
-
-function createPath(program: Script): Path {
-  const win = new Window({
-    url: "https://interleave.invalid/",
-    settings: {
-      disableJavaScriptFileLoading: true, enableJavaScriptEvaluation: false,
-      enableCSSFileLoading: false, enableImageFileLoading: false, enableIframePageLoading: false,
-      navigation: { disableMainFrameNavigation: true, disableChildFrameNavigation: true, disableChildPageNavigation: true },
-      fetch: { interceptor: { beforeAsyncRequest: deny, beforeSyncRequest: deny } }
-    }
-  });
-  blockifyItems(win);
-  win.console.timeStamp = () => {};
-  Object.assign(win, { AbortSignal, AbortController, structuredClone, MessageChannel: TaskChannel, WebSocket: deny, EventSource: deny, fetch: deny });
-  try {
-    const steps = program.runInContext(win, { timeout: 5000 });
-    return { win, steps, frames: [] };
-  } catch (error) {
-    void win.happyDOM.close();
-    throw error;
-  }
-}
-
-async function fastSubject(file: string, options: Options) {
+/** Keep compilation and report writing outside the renderer. Send the program over stdin. */
+async function search(file: string, options: Options): Promise<Run> {
   const start = performance.now();
-  const compiler = options.compiler ?? "esbuild";
-  const { code, sites } = compiler === "bun" ? await bunBundle(file, options) : await bundle(file, options, true);
-  const program = new Script(code, {filename: "interleave-fast.js"});
-  const stats = { engine: "vm", compiler, compileMs: Math.round(performance.now() - start),
-    paths: 0, events: 0, reused: 0 } satisfies Discovery;
-  const live = new Map<number, Path>();
-  const maxLive = 12;
-  let rejection = false;
-  function onRejection() { rejection = true; }
-  process.on("unhandledRejection", onRejection);
-  async function release(id: number) {
-    const path = live.get(id);
-    if (path) {
-      live.delete(id);
-      await path.win.happyDOM.close();
-    }
+  const {code, sites} = options.compiler === "bun" ? await bunBundle(file, options) : await bundle(file, options, true);
+  const compileMs = Math.round(performance.now() - start);
+  const root = resolve(import.meta.dirname, "..");
+  const modules = resolve(root, "node_modules");
+  const allowed = new Set([import.meta.dirname, resolve(root, "package.json"), modules, realpathSync(modules)]);
+  const args = [
+    "--permission", "--max-old-space-size=512", "--v8-pool-size=1",
+    ...[...allowed].map(dir => "--allow-fs-read=" + dir),
+    resolve(import.meta.dirname, "fast-worker.ts"), "--workers=1"
+  ];
+  const output = await new Promise<string>((complete, reject) => {
+    const worker = execFile(process.execPath, args, {
+      cwd: root, env: {TZ: process.env.TZ, SystemRoot: process.env.SystemRoot, LANG: process.env.LANG},
+      encoding: "utf8", timeout: 120000, killSignal: "SIGKILL", maxBuffer: 64 * 1024 * 1024
+    }, (error, stdout, stderr) => {
+      if (!error) return complete(stdout);
+      const message = stderr.split("\n").find(line => /^\w*Error/.test(line));
+      reject(new Error("Restricted VM did not finish. " + (message?.slice(0,240) ?? error.code ?? "Worker stopped.")));
+    });
+    worker.stdin?.on("error", (error: NodeJS.ErrnoException) => {
+      /** An early exit can close stdin before Node reports the actual startup error on stderr. */
+      if (error.code !== "EPIPE") reject(error);
+    });
+    worker.stdin?.end(JSON.stringify({ code, sites, file: basename(file), compileMs, options }));
+  });
+  const run: Run = JSON.parse(output);
+  if (run.discovery?.restrictedProcess !== true || run.file !== basename(file) || !Array.isArray(run.nodes)) {
+    throw new Error("Invalid VM search result.");
   }
-
-  /** Consume a live parent exactly once. Siblings and evicted parents always start from mount. */
-  async function advance(keys: string[], id: number, parent: number | null) {
-    let path = parent === null ? undefined : live.get(parent);
-    if (path && parent !== null) {
-      live.delete(parent);
-      stats.reused++;
-    } else {
-      if (live.size >= maxLive) await release([...live.keys()].at(-1)!);
-      path = createPath(program);
-      stats.paths++;
-    }
-    live.set(id, path);
-    for (let i = path.frames.length; i <= keys.length; i++) {
-      const next = await within(path.steps.next(keys[i-1]), 10);
-      if (rejection) throw new Error("Unhandled promise rejection in the VM search.");
-      if (next.done) throw new Error("Unexpected end of path.");
-      if (i) stats.events++;
-      path.frames.push(structuredClone(next.value));
-    }
-    return path.frames;
-  }
-
-  return {
-    stats, sites, advance, release,
-    async replay(keys: string[]) {
-      try { return await advance(keys, -1, null); }
-      finally { await release(-1); }
-    },
-    async close() {
-      try { for (const id of live.keys()) await release(id); }
-      finally { process.off("unhandledRejection", onRejection); }
-    },
-    async snapshot() { return ""; }
-  };
+  return run;
 }
 
-export const fastEngine: SearchSession = { subject: fastSubject };
+export const fastEngine = { search };

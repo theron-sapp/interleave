@@ -1,8 +1,9 @@
+import { within } from "./timeout.ts";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
-import { chromium } from "playwright-core";
+import { childEnvironment } from "./environment.ts";
 import type { Frame, Options, Discovery, AwaitSite } from "./model.ts";
 import { awaitPlugin } from "./instrument.ts";
 
@@ -40,17 +41,6 @@ const pageTemplate = `<!doctype html><meta charset=utf-8>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'">
   <style>body{margin:0;background:white;font:16px system-ui}#mount{display:flow-root;min-height:1px}</style><body></body>`;
 
-export async function within<T>(work: Promise<T>, seconds: number) {
-  let timer: NodeJS.Timeout | undefined;
-  try {
-    return await Promise.race([work, new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error("Render exceeded " + seconds + " seconds")), seconds * 1000);
-    })]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export type SearchSession = {
   subject(file: string, options: Options): Promise<{
     sites: AwaitSite[];
@@ -64,18 +54,27 @@ export type SearchSession = {
 };
 
 export async function openBrowser() {
+  const { chromium } = await import("playwright-core");
+  console.log("Starting temporary headless Chromium with sandboxing requested and an offline context.");
   const browser = await chromium.launch({
+    chromiumSandbox: true,
+    env: childEnvironment(),
     channel: existsSync(chromium.executablePath()) ? "chromium" : "chrome",
     headless: true
+  }).catch((error: Error) => {
+    throw new Error("Sandboxed Chromium could not start. Use --doctor or explicitly select --no-browser. " +
+      error.message.split("\n")[0]);
   });
   return {
     close: () => browser.close(),
     async subject(file: string, options: Partial<Options> = {}) {
       const { code, sites } = await bundle(file, options);
       const context = await browser.newContext({
+        acceptDownloads: false, permissions: [],
         offline: true, serviceWorkers: "block", viewport: { width: 600, height: 480 }, reducedMotion: "reduce"
       });
       await context.route("**/*", route => route.abort());
+      await context.routeWebSocket(/.*/, route => route.close());
       const page = await context.newPage();
       await page.addInitScript({ content: "globalThis.__interleaveRun = keys => {\n" + code + "\nreturn Interleave.run(keys);\n};" });
       return {

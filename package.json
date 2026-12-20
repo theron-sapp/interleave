@@ -1,6 +1,6 @@
 {
   "name": "interleave-tsx",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,7 +15,9 @@
     "test": "node --test --test-concurrency=1 tests/*.test.ts",
     "types": "node --v8-pool-size=1 node_modules/typescript/bin/tsc --noEmit",
     "explore": "node src/cli.ts --workers=1 --awaits --stable",
-    "dual": "node src/cli.ts --workers=1 --engine dual --awaits --stable"
+    "dual": "node src/cli.ts --workers=1 --engine dual --awaits --stable",
+    "doctor": "node src/cli.ts --doctor",
+    "vm": "node src/cli.ts --workers=1 --no-browser"
   },
   "dependencies": {
     "esbuild": "0.28.2",

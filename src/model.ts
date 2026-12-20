@@ -80,10 +80,12 @@ export type Discovery = {
   events?: number;
   reused?: number;
   fallback?: string;
+  restrictedProcess?: boolean;
+  networkPermission?: boolean;
 };
 
 export type Options = {
-  engine?: "dual" | "browser";
+  engine?: "dual" | "browser" | "vm";
   compiler?: "esbuild" | "bun";
   images?: "none";
   depth: number; limit: number; replay?: string[]; otherTiming?: string[]; stable?: boolean;

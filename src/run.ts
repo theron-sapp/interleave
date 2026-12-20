@@ -16,7 +16,9 @@ function print(run: Run) {
   if (run.timing) console.log("  Comparable groups of settled histories ·", run.timing.groups);
   if (run.discovery) {
     const d = run.discovery;
-    console.log("  Discovery ·", d.engine, d.compiler, "·", d.searchMs, "ms · Chromium replay", d.confirmMs, "ms");
+    if (options.engine === "vm") {
+      console.log("  VM only ·", d.compiler, "·", d.searchMs, "ms · unconfirmed, no browser was launched.");
+    } else console.log("  Discovery ·", d.engine, d.compiler, "·", d.searchMs, "ms · Chromium replay", d.confirmMs, "ms");
     if (d.fallback) console.log("  Browser fallback ·", d.fallback);
   }
   if (run.awaits) {
@@ -71,10 +73,10 @@ function save(run: Run, dir: string) {
 
 export async function run(files: string[], options: Options, out?: string, session?: BrowserSession) {
   const base = resolve(out ?? "runs");
-  mkdirSync(base, { recursive: true });
+  mkdirSync(base, { recursive: true, mode: 0o700 });
   const dir = mkdtempSync(join(base, "check-"));
   console.log("Run directory", dir);
-  const browser = session ?? await openBrowser();
+  const browser = options.engine === "vm" ? undefined : session ?? await openBrowser();
   const results = [];
   try {
     for (const file of files) {
@@ -83,7 +85,7 @@ export async function run(files: string[], options: Options, out?: string, sessi
       results.push(save(result, join(dir, results.length ? "candidate" : "original")));
     }
   } finally {
-    if (!session) await browser.close();
+    if (!session) await browser?.close();
   }
   const [original, candidate] = results;
   if (candidate) {
